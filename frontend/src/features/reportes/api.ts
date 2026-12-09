@@ -14,8 +14,18 @@ export const FORMATOS: { valor: Formato; etiqueta: string }[] = [
   { valor: "docx", etiqueta: "Word" },
 ];
 
-export type TipoGrafico = "barras" | "barras_apiladas" | "lineas" | "pastel" | "dona" | "heatmap";
+export type TipoGrafico =
+  | "barras"
+  | "barras_apiladas"
+  | "barras_h"
+  | "lineas"
+  | "area"
+  | "pastel"
+  | "dona"
+  | "heatmap";
 export type TipoColumna = "texto" | "numero" | "porcentaje" | "fecha" | "duracion";
+export type FormatoValor = "numero" | "porcentaje" | "horas" | "minutos";
+export type Tono = "exito" | "aviso" | "peligro" | "info" | "marca" | "neutro";
 
 export interface SerieDTO {
   nombre: string;
@@ -32,13 +42,31 @@ export interface GraficoDTO {
   columnas: string[];
   matriz: number[][];
   ancho: number;
+  /** Extras del tablero ejecutivo (opcionales en reportes antiguos). */
+  subtitulo?: string;
+  formato?: FormatoValor;
+  referencia?: number | null;
+  etiqueta_referencia?: string;
+  maximo?: number | null;
+  escala?: "azul" | "semaforo";
+  detalles?: string[];
 }
 
 export interface KpiDTO {
   etiqueta: string;
   valor: string;
-  tono: "exito" | "aviso" | "peligro" | "info" | "marca" | "neutro";
+  tono: Tono;
   ayuda: string;
+  /** Extras del tablero ejecutivo (opcionales en reportes antiguos). */
+  unidad?: string;
+  detalle?: string;
+  contexto?: string;
+  tendencia?: number | null;
+  tendencia_etiqueta?: string;
+  subir_es_bueno?: boolean;
+  progreso?: number | null;
+  icono?: string;
+  insignia?: string;
 }
 
 export interface ColumnaDTO {
@@ -127,6 +155,24 @@ export async function cargarCatalogo(): Promise<Catalogo> {
 export async function cargarDashboard(): Promise<DatosReporte> {
   const { data } = await api.get<DatosReporte>(ENDPOINTS.reportes.dashboard);
   return data;
+}
+
+/** Tablero ejecutivo: KPI comparados contra el periodo anterior. */
+export interface DatosTablero extends DatosReporte {
+  rango: { desde: string; hasta: string };
+}
+
+export async function cargarTablero(filtros: Filtros): Promise<DatosTablero> {
+  const { data } = await api.get<DatosTablero>(ENDPOINTS.reportes.tablero, { params: filtros });
+  return data;
+}
+
+export async function exportarTablero(formato: Formato, filtros: Filtros): Promise<void> {
+  const respuesta = await api.get<Blob>(ENDPOINTS.reportes.tableroExportar, {
+    params: { formato, ...filtros },
+    responseType: "blob",
+  });
+  descargar(respuesta.data, respuesta.headers["content-disposition"], `resumen-ejecutivo.${formato}`);
 }
 
 export async function cargarReporte(id: string, filtros: Filtros): Promise<DatosReporte> {

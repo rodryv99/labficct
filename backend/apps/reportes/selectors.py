@@ -29,16 +29,17 @@ from apps.tareas.models import EstadoTarea, Prioridad, Tarea
 from apps.usuarios.models import Usuario
 
 from .base import (
-    BARRAS,
+    AREA,
     BARRAS_APILADAS,
+    BARRAS_H,
     DONA,
     DURACION,
     FECHA,
+    F_HORAS,
+    F_MINUTOS,
     HEATMAP,
     KPI,
-    LINEAS,
     NUMERO,
-    PASTEL,
     PORCENTAJE,
     TEXTO,
     Columna,
@@ -46,6 +47,7 @@ from .base import (
     Resultado,
     color,
     serie,
+    tono_umbral,
 )
 from .catalogo import registrar
 from .consulta import Filtros
@@ -115,13 +117,19 @@ def reservas_estado(f: Filtros) -> Resultado:
     total = sum(valores)
     conf = dict((v, n) for v, _, n in datos)
     tasa = round(100 * conf.get("confirmada", 0) / total) if total else 0
+    por_aprobar = conf.get("pendiente", 0)
     kpis = [
-        KPI("Total de reservas", str(total), "info"),
-        KPI("Confirmadas", str(conf.get("confirmada", 0)), "exito"),
-        KPI("Por aprobar", str(conf.get("pendiente", 0)), "aviso"),
-        KPI("Tasa de confirmación", f"{tasa}%", "marca"),
+        KPI("Total de reservas", str(total), "info", icono="reservas",
+            detalle=f"{len(etiquetas)} estados posibles"),
+        KPI("Confirmadas", str(conf.get("confirmada", 0)), "exito", icono="check",
+            detalle="Ocupan el laboratorio"),
+        KPI("Por aprobar", str(por_aprobar), "aviso" if por_aprobar else "exito", icono="reloj",
+            detalle="Esperan decisión del administrador" if por_aprobar else "Nada pendiente"),
+        KPI("Tasa de confirmación", str(tasa), tono_umbral(tasa, 80, 55), unidad="%",
+            icono="ocupacion", progreso=tasa, detalle=f"{conf.get('confirmada', 0)} de {total}"),
     ]
-    graf = [Grafico(DONA, "Reservas por estado", etiquetas=etiquetas, series=[serie("n", valores)])]
+    graf = [Grafico(DONA, "Reservas por estado", etiquetas=etiquetas, series=[serie("n", valores)],
+                    subtitulo="Cómo se reparten las reservas del rango entre los tres estados.")]
     columnas = [Columna("estado", "Estado", TEXTO, 2.5), Columna("n", "Cantidad", NUMERO, 1)]
     filas = [[e, n] for e, n in zip(etiquetas, valores, strict=True)]
     return Resultado(columnas, filas, graf, kpis)
@@ -143,10 +151,13 @@ def reservas_laboratorio(f: Filtros) -> Resultado:
         etiquetas.append(nombre)
         valores.append(r["n"])
         filas.append([nombre, r["n"]])
-    graf = [Grafico(BARRAS, "Reservas confirmadas por laboratorio",
-                    etiquetas=etiquetas[:12], series=[serie("Reservas", valores[:12])], ancho=2)]
-    kpis = [KPI("Laboratorios con reservas", str(len(filas)), "info"),
-            KPI("Total reservas confirmadas", str(sum(valores)), "marca")]
+    graf = [Grafico(BARRAS_H, "Reservas confirmadas por laboratorio",
+                    etiquetas=etiquetas[:12], series=[serie("Reservas", valores[:12])], ancho=2,
+                    subtitulo="Ranking de los laboratorios más solicitados en el rango.")]
+    kpis = [KPI("Laboratorios con reservas", str(len(filas)), "info", icono="equipos",
+                detalle=f"El más pedido: {etiquetas[0]}" if etiquetas else "Sin reservas en el rango"),
+            KPI("Total reservas confirmadas", str(sum(valores)), "marca", icono="reservas",
+                detalle=f"Promedio {round(sum(valores) / len(filas), 1)} por laboratorio" if filas else "")]
     columnas = [Columna("lab", "Laboratorio", TEXTO, 3), Columna("n", "Reservas", NUMERO, 1)]
     return Resultado(columnas, filas, graf, kpis)
 
@@ -169,9 +180,13 @@ def reservas_docente(f: Filtros) -> Resultado:
         etiquetas.append(nombre)
         valores.append(r["n"])
         filas.append([nombre, r["n"]])
-    graf = [Grafico(BARRAS, "Reservas por solicitante",
-                    etiquetas=etiquetas[:12], series=[serie("Reservas", valores[:12])], ancho=2)]
-    kpis = [KPI("Solicitantes", str(len(filas)), "info")]
+    graf = [Grafico(BARRAS_H, "Reservas por solicitante",
+                    etiquetas=etiquetas[:12], series=[serie("Reservas", valores[:12])], ancho=2,
+                    subtitulo="Quiénes concentran la demanda de reservas.")]
+    kpis = [KPI("Solicitantes distintos", str(len(filas)), "info", icono="persona",
+                detalle=f"El más activo: {etiquetas[0]}" if etiquetas else "Sin solicitudes"),
+            KPI("Reservas solicitadas", str(sum(valores)), "marca", icono="reservas",
+                detalle=f"{valores[0]} del solicitante más activo" if valores else "")]
     columnas = [Columna("sol", "Solicitante", TEXTO, 3), Columna("n", "Reservas", NUMERO, 1)]
     return Resultado(columnas, filas, graf, kpis)
 
@@ -193,10 +208,17 @@ def ocupacion_laboratorios(f: Filtros) -> Resultado:
     etiquetas = [n for n, _ in orden]
     valores = [round(v, 1) for _, v in orden]
     filas = [[n, f"{v:g} h"] for n, v in zip(etiquetas, valores, strict=True)]
-    graf = [Grafico(BARRAS, "Horas de clase semanales por laboratorio",
-                    etiquetas=etiquetas[:12], series=[serie("Horas", valores[:12])], ancho=2)]
-    kpis = [KPI("Horas de clase/semana", f"{round(sum(valores)):g}", "marca"),
-            KPI("Laboratorios con clase", str(len(filas)), "info")]
+    graf = [Grafico(BARRAS_H, "Horas de clase semanales por laboratorio",
+                    etiquetas=etiquetas[:12], series=[serie("Horas", valores[:12])], ancho=2,
+                    formato=F_HORAS,
+                    subtitulo="Carga semanal comprometida según los horarios vigentes.")]
+    total_horas = round(sum(valores))
+    kpis = [KPI("Horas de clase por semana", f"{total_horas:g}", "marca", unidad="hrs", icono="reloj",
+                detalle=f"Repartidas en {len(filas)} laboratorios" if filas else "Sin horarios cargados"),
+            KPI("Laboratorios con clase", str(len(filas)), "info", icono="equipos",
+                detalle=f"El más cargado: {etiquetas[0]} ({valores[0]:g} h)" if etiquetas else ""),
+            KPI("Promedio por laboratorio", f"{round(sum(valores) / len(filas), 1):g}" if filas else "0",
+                "info", unidad="hrs", icono="ocupacion")]
     columnas = [Columna("lab", "Laboratorio", TEXTO, 3), Columna("h", "Horas/semana", NUMERO, 1)]
     return Resultado(columnas, filas, graf, kpis)
 
@@ -211,16 +233,40 @@ def mapa_calor_horarios(f: Filtros) -> Resultado:
     columnas_lbl = [f"{h:02d}" for h in horas]
     matriz = [[0 for _ in horas] for _ in range(6)]  # Lun..Sáb
     for h in horarios.values("dia_semana", "hora_inicio"):
+        # `dia_semana` va de 1 (lunes) a 7 (domingo); la matriz es Lun..Sáb.
         dia = h["dia_semana"]
         hora = h["hora_inicio"].hour
-        if 0 <= dia < 6 and hora in horas:
-            matriz[dia][horas.index(hora)] += 1
+        if 1 <= dia <= 6 and hora in horas:
+            matriz[dia - 1][horas.index(hora)] += 1
     graf = [Grafico(HEATMAP, "Clases por día y hora",
-                    filas=_DIAS[:6], columnas=columnas_lbl, matriz=matriz, ancho=2)]
+                    filas=_DIAS[:6], columnas=columnas_lbl, matriz=matriz, ancho=2,
+                    subtitulo="Cuántas clases coinciden en cada franja. Las zonas oscuras son los cuellos de botella.")]
     columnas = [Columna("dia", "Día", TEXTO, 1)] + [Columna(f"h{h}", f"{h:02d}h", NUMERO, 0.6) for h in horas]
     filas = [[_DIAS[d], *[(v or "") for v in matriz[d]]] for d in range(6)]
     total = sum(sum(fila) for fila in matriz)
-    kpis = [KPI("Clases programadas", str(total), "info")]
+    # Día y franja con más clases simultáneas.
+    por_dia = [sum(fila) for fila in matriz]
+    por_hora = [sum(matriz[d][i] for d in range(6)) for i in range(len(horas))]
+    dia_pico = _DIAS[por_dia.index(max(por_dia))] if total else "—"
+    hora_pico = f"{horas[por_hora.index(max(por_hora))]:02d}:00" if total else "—"
+    pico = max((max(fila) for fila in matriz), default=0)
+    kpis = [
+        KPI("Clases programadas", str(total), "info", icono="calendario",
+            detalle=f"En {len([v for v in por_dia if v])} días de la semana"),
+        KPI("Día más cargado", dia_pico, "marca", icono="calendario",
+            detalle=f"{max(por_dia) if total else 0} clases ese día"),
+        KPI("Franja pico", hora_pico, "aviso", icono="reloj",
+            detalle=f"{max(por_hora) if total else 0} clases en esa hora"),
+        KPI("Máximo simultáneo", str(pico), "peligro" if pico > 3 else "info", icono="ocupacion",
+            detalle="Clases a la vez en una misma franja"),
+    ]
+    graf.append(Grafico(BARRAS_H, "Clases por día de la semana",
+                        etiquetas=_DIAS[:6], series=[serie("Clases", por_dia)],
+                        subtitulo="Reparto de la carga a lo largo de la semana."))
+    graf.append(Grafico(AREA, "Clases por hora del día",
+                        etiquetas=[f"{h:02d}:00" for h in horas],
+                        series=[serie("Clases", por_hora)],
+                        subtitulo="Curva de concentración horaria."))
     return Resultado(columnas, filas, graf, kpis)
 
 
@@ -239,7 +285,8 @@ def elementos_estado(f: Filtros) -> Resultado:
     valores = [n for _, _, n in datos]
     cuenta = {v: n for v, _, n in datos}
     total = sum(valores)
-    graf = [Grafico(PASTEL, "Equipos por estado", etiquetas=etiquetas, series=[serie("n", valores)])]
+    graf = [Grafico(DONA, "Equipos por estado", etiquetas=etiquetas, series=[serie("n", valores)],
+                    subtitulo="Estado del parque de equipos instalado en los laboratorios.")]
     # Barras apiladas por laboratorio.
     por_lab = (
         qs.values("laboratorio__nombre", "estado")
@@ -253,12 +300,21 @@ def elementos_estado(f: Filtros) -> Resultado:
     for i, (val, etq, _) in enumerate(datos):
         series_apil.append(serie(etq, [labs[ln].get(val, 0) for ln in lab_nombres], color(i)))
     graf.append(Grafico(BARRAS_APILADAS, "Equipos por laboratorio y estado",
-                        etiquetas=lab_nombres[:14], series=[{**s, "datos": s["datos"][:14]} for s in series_apil], ancho=2))
+                        etiquetas=lab_nombres[:14], series=[{**s, "datos": s["datos"][:14]} for s in series_apil], ancho=2,
+                        subtitulo="Dónde se concentran los equipos que no están operativos."))
+    operativos = cuenta.get("operativo", 0)
+    con_falla = cuenta.get("con_falla", 0)
+    disponibilidad = round(100 * operativos / total, 1) if total else 0.0
     kpis = [
-        KPI("Total de equipos", str(total), "info"),
-        KPI("Operativos", str(cuenta.get("operativo", 0)), "exito"),
-        KPI("Con falla", str(cuenta.get("con_falla", 0)), "peligro"),
-        KPI("En mantenimiento", str(cuenta.get("mantenimiento", 0)), "aviso"),
+        KPI("Total de equipos", str(total), "info", icono="equipos",
+            detalle=f"En {len(lab_nombres)} laboratorios"),
+        KPI("Disponibilidad", f"{disponibilidad:g}", tono_umbral(disponibilidad, 90, 75), unidad="%",
+            icono="ocupacion", progreso=disponibilidad, detalle=f"{operativos} operativos de {total}",
+            insignia="Óptimo" if disponibilidad >= 90 else ("Atención" if disponibilidad >= 75 else "Crítico")),
+        KPI("Con falla", str(con_falla), "peligro" if con_falla else "exito", icono="incidencias",
+            detalle="Requieren reparación" if con_falla else "Ningún equipo con falla"),
+        KPI("En mantenimiento", str(cuenta.get("mantenimiento", 0)), "aviso", icono="revisiones",
+            detalle="Fuera de servicio temporalmente"),
     ]
     columnas = [Columna("estado", "Estado", TEXTO, 2), Columna("n", "Cantidad", NUMERO, 1)]
     filas = [[e, n] for e, n in zip(etiquetas, valores, strict=True)]
@@ -289,8 +345,28 @@ def elementos_con_falla(f: Filtros) -> Resultado:
         Columna("estado", "Estado", TEXTO, 1.2),
         Columna("cod", "Código activo", TEXTO, 1.2),
     ]
-    kpis = [KPI("Equipos no operativos", str(len(filas)), "peligro" if filas else "exito")]
-    return Resultado(columnas, filas, [], kpis)
+    # Gráfico: dónde se concentran los equipos caídos.
+    por_lab: dict[str, int] = {}
+    por_estado: dict[str, int] = {}
+    for fila in filas:
+        por_lab[fila[0]] = por_lab.get(fila[0], 0) + 1
+        por_estado[fila[3]] = por_estado.get(fila[3], 0) + 1
+    orden_lab = sorted(por_lab.items(), key=lambda x: -x[1])[:12]
+    graf = [
+        Grafico(BARRAS_H, "Equipos no operativos por laboratorio",
+                etiquetas=[n for n, _ in orden_lab], series=[serie("Equipos", [v for _, v in orden_lab])],
+                ancho=2, subtitulo="Dónde conviene priorizar el mantenimiento."),
+        Grafico(DONA, "Reparto por estado", etiquetas=list(por_estado),
+                series=[serie("n", list(por_estado.values()))],
+                subtitulo="Con falla, en mantenimiento o de baja."),
+    ]
+    kpis = [
+        KPI("Equipos no operativos", str(len(filas)), "peligro" if filas else "exito",
+            icono="incidencias", detalle=f"En {len(por_lab)} laboratorios" if filas else "Todo el parque operativo"),
+        KPI("Laboratorio más afectado", orden_lab[0][0] if orden_lab else "—", "aviso",
+            icono="equipos", detalle=f"{orden_lab[0][1]} equipos caídos" if orden_lab else ""),
+    ]
+    return Resultado(columnas, filas, graf, kpis)
 
 
 @registrar("software_instalado", "Software instalado", "equipos",
@@ -302,9 +378,18 @@ def software_instalado(f: Filtros) -> Resultado:
         etiquetas.append(s.nombre)
         valores.append(s.labs)
         filas.append([s.nombre, s.version or "—", s.labs])
-    graf = [Grafico(BARRAS, "Programas por número de laboratorios",
-                    etiquetas=etiquetas[:14], series=[serie("Laboratorios", valores[:14])], ancho=2)]
-    kpis = [KPI("Programas en el catálogo", str(len(filas)), "info")]
+    graf = [Grafico(BARRAS_H, "Programas por número de laboratorios",
+                    etiquetas=etiquetas[:14], series=[serie("Laboratorios", valores[:14])], ancho=2,
+                    subtitulo="Qué software está más extendido en el parque.")]
+    sin_instalar = len([v for v in valores if v == 0])
+    kpis = [
+        KPI("Programas en el catálogo", str(len(filas)), "info", icono="software",
+            detalle=f"{len(filas) - sin_instalar} instalados en algún laboratorio"),
+        KPI("El más extendido", etiquetas[0] if etiquetas else "—", "marca", icono="check",
+            detalle=f"En {valores[0]} laboratorios" if valores else ""),
+        KPI("Sin instalar", str(sin_instalar), "aviso" if sin_instalar else "exito", icono="incidencias",
+            detalle="Están en el catálogo pero en ningún laboratorio" if sin_instalar else "Todo el catálogo en uso"),
+    ]
     columnas = [Columna("sw", "Programa", TEXTO, 3), Columna("ver", "Versión", TEXTO, 1),
                 Columna("labs", "Laboratorios", NUMERO, 1)]
     return Resultado(columnas, filas, graf, kpis)
@@ -318,12 +403,20 @@ def inventario_estado(f: Filtros) -> Resultado:
     etiquetas = [e for _, e, _ in datos]
     valores = [n for _, _, n in datos]
     cuenta = {v: n for v, _, n in datos}
-    graf = [Grafico(PASTEL, "Activos por estado", etiquetas=etiquetas, series=[serie("n", valores)])]
+    graf = [Grafico(DONA, "Activos por estado", etiquetas=etiquetas, series=[serie("n", valores)],
+                    subtitulo="Situación de los activos fijos registrados en el inventario.")]
+    total_act = sum(valores)
+    operativos = cuenta.get("operativo", 0)
+    averiados = cuenta.get("danado", 0) + cuenta.get("en_reparacion", 0)
+    salud = round(100 * operativos / total_act, 1) if total_act else 0.0
     kpis = [
-        KPI("Total de activos", str(sum(valores)), "info"),
-        KPI("Operativos", str(cuenta.get("operativo", 0)), "exito"),
-        KPI("Dañados / reparación", str(cuenta.get("danado", 0) + cuenta.get("en_reparacion", 0)), "aviso"),
-        KPI("De baja", str(cuenta.get("baja", 0)), "peligro"),
+        KPI("Total de activos", str(total_act), "info", icono="inventario"),
+        KPI("Operativos", f"{salud:g}", tono_umbral(salud, 90, 75), unidad="%", icono="check",
+            progreso=salud, detalle=f"{operativos} de {total_act} activos"),
+        KPI("Dañados o en reparación", str(averiados), "aviso" if averiados else "exito",
+            icono="revisiones", detalle="Fuera de servicio" if averiados else "Ninguno averiado"),
+        KPI("De baja", str(cuenta.get("baja", 0)), "neutro", icono="incidencias",
+            detalle="Retirados definitivamente"),
     ]
     columnas = [Columna("estado", "Estado", TEXTO, 2), Columna("n", "Cantidad", NUMERO, 1)]
     filas = [[e, n] for e, n in zip(etiquetas, valores, strict=True)]
@@ -342,9 +435,16 @@ def inventario_lugar(f: Filtros) -> Resultado:
         etiquetas.append(nombre)
         valores.append(r["n"])
         filas.append([nombre, r["n"]])
-    graf = [Grafico(BARRAS, "Activos por lugar",
-                    etiquetas=etiquetas[:14], series=[serie("Activos", valores[:14])], ancho=2)]
-    kpis = [KPI("Lugares con activos", str(len(filas)), "info")]
+    graf = [Grafico(BARRAS_H, "Activos por lugar",
+                    etiquetas=etiquetas[:14], series=[serie("Activos", valores[:14])], ancho=2,
+                    subtitulo="Dónde está repartido el inventario.")]
+    kpis = [
+        KPI("Lugares con activos", str(len(filas)), "info", icono="ubicacion"),
+        KPI("Activos registrados", str(sum(valores)), "marca", icono="inventario",
+            detalle=f"Promedio {round(sum(valores) / len(filas), 1)} por lugar" if filas else ""),
+        KPI("Lugar con más activos", etiquetas[0] if etiquetas else "—", "info", icono="ubicacion",
+            detalle=f"{valores[0]} activos" if valores else ""),
+    ]
     columnas = [Columna("lugar", "Lugar", TEXTO, 3), Columna("n", "Activos", NUMERO, 1)]
     return Resultado(columnas, filas, graf, kpis)
 
@@ -359,12 +459,24 @@ def verificaciones_resultados(f: Filtros) -> Resultado:
     valores = [n for _, _, n in datos]
     cuenta = {v: n for v, _, n in datos}
     total = sum(valores)
-    graf = [Grafico(PASTEL, "Ítems por resultado", etiquetas=etiquetas, series=[serie("n", valores)])]
+    graf = [Grafico(DONA, "Ítems por resultado", etiquetas=etiquetas, series=[serie("n", valores)],
+                    subtitulo="Cómo salieron los activos en las verificaciones del rango.")]
+    faltantes = cuenta.get("falta", 0)
+    conformes = cuenta.get("esta", 0)
+    pendientes = cuenta.get("pendiente", 0)
+    # La conformidad se mide sobre lo efectivamente revisado: los "sin revisar"
+    # no son ni conformes ni novedades, así que quedan fuera del denominador.
+    revisados = total - pendientes
+    conformidad = round(100 * conformes / revisados, 1) if revisados else 0.0
     kpis = [
-        KPI("Ítems verificados", str(total), "info"),
-        KPI("Faltantes", str(cuenta.get("falta", 0)), "peligro"),
-        KPI("En otro lugar", str(cuenta.get("otro_lugar", 0)), "aviso"),
-        KPI("Dañados", str(cuenta.get("danado", 0)), "aviso"),
+        KPI("Ítems verificados", str(revisados), "info", icono="verificar",
+            detalle=f"{pendientes} sin revisar" if pendientes else "Verificación completa"),
+        KPI("Conformidad", f"{conformidad:g}", tono_umbral(conformidad, 95, 85), unidad="%",
+            icono="check", progreso=conformidad, detalle=f"{conformes} sin novedad de {revisados}"),
+        KPI("Faltantes", str(faltantes), "peligro" if faltantes else "exito", icono="incidencias",
+            detalle="No se encontraron en su lugar" if faltantes else "Ningún faltante"),
+        KPI("En otro lugar o dañados", str(cuenta.get("otro_lugar", 0) + cuenta.get("danado", 0)),
+            "aviso", icono="ubicacion", detalle="Requieren regularización"),
     ]
     columnas = [Columna("res", "Resultado", TEXTO, 2), Columna("n", "Cantidad", NUMERO, 1)]
     filas = [[e, n] for e, n in zip(etiquetas, valores, strict=True)]
@@ -390,8 +502,25 @@ def auditoria_credenciales(f: Filtros) -> Resultado:
     ]
     # Serie de tiempo + top usuarios.
     etiquetas, valores = _serie_tiempo(f.entre(RevelacionCredencial.objects.all(), "fecha"), "fecha", f.agrupar or "mes")
-    graf = [Grafico(LINEAS, "Revelaciones en el tiempo", etiquetas=etiquetas, series=[serie("Revelaciones", valores)], ancho=2)]
-    kpis = [KPI("Revelaciones", str(len(filas)), "info")]
+    graf = [Grafico(AREA, "Revelaciones en el tiempo", etiquetas=etiquetas,
+                    series=[serie("Revelaciones", valores)], ancho=2,
+                    subtitulo="Un pico sostenido merece revisarse: las credenciales son material sensible.")]
+    # Quiénes consultan más credenciales.
+    por_usuario: dict[str, int] = {}
+    for fila in filas:
+        por_usuario[fila[1]] = por_usuario.get(fila[1], 0) + 1
+    orden_u = sorted(por_usuario.items(), key=lambda x: -x[1])[:12]
+    if orden_u:
+        graf.append(Grafico(BARRAS_H, "Quién consulta más credenciales",
+                            etiquetas=[n for n, _ in orden_u],
+                            series=[serie("Revelaciones", [v for _, v in orden_u])],
+                            subtitulo="Ranking de usuarios por cantidad de consultas."))
+    kpis = [
+        KPI("Revelaciones", str(len(filas)), "info", icono="llave",
+            detalle=f"De {len(por_usuario)} usuarios distintos" if por_usuario else "Sin registros en el rango"),
+        KPI("Usuario más frecuente", orden_u[0][0] if orden_u else "—", "aviso", icono="persona",
+            detalle=f"{orden_u[0][1]} consultas" if orden_u else ""),
+    ]
     columnas = [
         Columna("fecha", "Fecha", FECHA, 1.4),
         Columna("usuario", "Quién la vio", TEXTO, 2),
@@ -414,10 +543,25 @@ def bitacora_tipo(f: Filtros) -> Resultado:
     datos = _por_choices(qs, "tipo", TipoEntrada.choices)
     etiquetas = [e for _, e, _ in datos]
     valores = [n for _, _, n in datos]
-    graf = [Grafico(BARRAS, "Entradas por tipo", etiquetas=etiquetas, series=[serie("Entradas", valores)], ancho=2)]
+    graf = [Grafico(BARRAS_H, "Entradas por tipo", etiquetas=etiquetas,
+                    series=[serie("Entradas", valores)], ancho=2,
+                    subtitulo="En qué se va el trabajo registrado en la bitácora.")]
     etq_t, val_t = _serie_tiempo(qs, "fecha", f.agrupar or "mes")
-    graf.append(Grafico(LINEAS, "Entradas en el tiempo", etiquetas=etq_t, series=[serie("Entradas", val_t)], ancho=2))
-    kpis = [KPI("Entradas de bitácora", str(sum(valores)), "info")]
+    graf.append(Grafico(AREA, "Entradas en el tiempo", etiquetas=etq_t,
+                        series=[serie("Entradas", val_t)], ancho=2,
+                        subtitulo="Ritmo de registro a lo largo del periodo."))
+    cuenta_t = {v: n for v, _, n in datos}
+    tipo_top = etiquetas[valores.index(max(valores))] if valores and max(valores) else "—"
+    kpis = [
+        KPI("Entradas de bitácora", str(sum(valores)), "info", icono="bitacora"),
+        KPI("Tipo más frecuente", tipo_top, "marca", icono="etiqueta",
+            detalle=f"{max(valores)} entradas" if valores else ""),
+        KPI("Incidencias", str(cuenta_t.get("incidencia", 0)),
+            "peligro" if cuenta_t.get("incidencia", 0) else "exito", icono="incidencias",
+            detalle="Fallas registradas en el rango"),
+        KPI("Mantenimientos", str(cuenta_t.get("mantenimiento", 0)), "exito", icono="revisiones",
+            detalle="Trabajos preventivos y correctivos"),
+    ]
     columnas = [Columna("tipo", "Tipo", TEXTO, 2), Columna("n", "Cantidad", NUMERO, 1)]
     filas = [[e, n] for e, n in zip(etiquetas, valores, strict=True)]
     return Resultado(columnas, filas, graf, kpis)
@@ -434,9 +578,17 @@ def bitacora_laboratorio(f: Filtros) -> Resultado:
         etiquetas.append(nombre)
         valores.append(r["n"])
         filas.append([nombre, r["n"]])
-    graf = [Grafico(BARRAS, "Entradas por laboratorio",
-                    etiquetas=etiquetas[:14], series=[serie("Entradas", valores[:14])], ancho=2)]
-    kpis = [KPI("Total de entradas", str(sum(valores)), "info")]
+    graf = [Grafico(BARRAS_H, "Entradas por laboratorio",
+                    etiquetas=etiquetas[:14], series=[serie("Entradas", valores[:14])], ancho=2,
+                    subtitulo="Qué laboratorios generan más trabajo registrado.")]
+    kpis = [
+        KPI("Total de entradas", str(sum(valores)), "info", icono="bitacora",
+            detalle=f"En {len(filas)} laboratorios" if filas else "Sin entradas en el rango"),
+        KPI("Laboratorio más activo", etiquetas[0] if etiquetas else "—", "marca", icono="equipos",
+            detalle=f"{valores[0]} entradas" if valores else ""),
+        KPI("Promedio por laboratorio", f"{round(sum(valores) / len(filas), 1):g}" if filas else "0",
+            "info", icono="ocupacion"),
+    ]
     columnas = [Columna("lab", "Laboratorio", TEXTO, 3), Columna("n", "Entradas", NUMERO, 1)]
     return Resultado(columnas, filas, graf, kpis)
 
@@ -451,8 +603,9 @@ def revisiones_cumplimiento(f: Filtros) -> Resultado:
     al_dia = qs.filter(proxima_fecha__gt=hoy + timedelta(days=7)).count()
     etiquetas = ["Vencidas", "Próximas (7 días)", "Al día"]
     valores = [vencidas, proximas, al_dia]
-    graf = [Grafico(PASTEL, "Estado de las revisiones", etiquetas=etiquetas,
-                    series=[serie("n", valores, None)])]
+    graf = [Grafico(DONA, "Estado de las revisiones", etiquetas=etiquetas,
+                    series=[serie("n", valores, None)],
+                    subtitulo="Cumplimiento del plan de revisiones periódicas.")]
     filas = [
         [
             r.laboratorio.nombre,
@@ -463,10 +616,18 @@ def revisiones_cumplimiento(f: Filtros) -> Resultado:
         ]
         for r in qs.order_by("proxima_fecha")
     ]
+    activas = vencidas + proximas + al_dia
+    cumplimiento = round(100 * (activas - vencidas) / activas, 1) if activas else 0.0
     kpis = [
-        KPI("Revisiones activas", str(qs.count()), "info"),
-        KPI("Vencidas", str(vencidas), "peligro" if vencidas else "exito"),
-        KPI("Próximas (7 días)", str(proximas), "aviso"),
+        KPI("Revisiones activas", str(activas), "info", icono="revisiones",
+            detalle=f"En {len({fila[0] for fila in filas})} laboratorios" if activas else "Sin plan cargado"),
+        KPI("Cumplimiento", f"{cumplimiento:g}", tono_umbral(cumplimiento, 95, 80), unidad="%",
+            icono="check", progreso=cumplimiento, detalle=f"{activas - vencidas} al día de {activas}",
+            insignia="Al día" if not vencidas else f"{vencidas} vencidas"),
+        KPI("Vencidas", str(vencidas), "peligro" if vencidas else "exito", icono="incidencias",
+            detalle="Pasó la fecha prevista" if vencidas else "Ninguna atrasada"),
+        KPI("Próximas (7 días)", str(proximas), "aviso" if proximas else "info", icono="reloj",
+            detalle="Conviene agendarlas ya" if proximas else "Nada en la próxima semana"),
     ]
     columnas = [
         Columna("lab", "Laboratorio", TEXTO, 2),
@@ -489,11 +650,24 @@ def incidencias(f: Filtros) -> Resultado:
         etiquetas.append(nombre)
         valores.append(r["n"])
         filas.append([nombre, r["n"]])
-    graf = [Grafico(BARRAS, "Incidencias por laboratorio",
-                    etiquetas=etiquetas[:14], series=[serie("Incidencias", valores[:14])], ancho=2)]
+    graf = [Grafico(BARRAS_H, "Incidencias por laboratorio",
+                    etiquetas=etiquetas[:14], series=[serie("Incidencias", valores[:14])], ancho=2,
+                    subtitulo="Dónde se concentran las fallas: candidatos a mantenimiento preventivo.")]
     etq_t, val_t = _serie_tiempo(qs, "fecha", f.agrupar or "mes")
-    graf.append(Grafico(LINEAS, "Incidencias en el tiempo", etiquetas=etq_t, series=[serie("Incidencias", val_t)], ancho=2))
-    kpis = [KPI("Total de incidencias", str(sum(valores)), "peligro" if valores else "exito")]
+    graf.append(Grafico(AREA, "Incidencias en el tiempo", etiquetas=etq_t,
+                        series=[serie("Incidencias", val_t, "#E3001B")], ancho=2,
+                        subtitulo="Si la curva sube sostenidamente, el parque se está degradando."))
+    total_inc = sum(valores)
+    kpis = [
+        KPI("Total de incidencias", str(total_inc), "peligro" if total_inc else "exito",
+            icono="incidencias", detalle=f"En {len(filas)} laboratorios" if filas else "Sin fallas en el rango"),
+        KPI("Laboratorio más afectado", etiquetas[0] if etiquetas else "—", "aviso", icono="equipos",
+            detalle=f"{valores[0]} incidencias" if valores else ""),
+        KPI("Concentración", f"{round(100 * valores[0] / total_inc)}" if total_inc else "0", "aviso",
+            unidad="%", icono="ocupacion",
+            progreso=round(100 * valores[0] / total_inc) if total_inc else 0,
+            detalle="Del total, en el laboratorio más afectado"),
+    ]
     columnas = [Columna("lab", "Laboratorio", TEXTO, 3), Columna("n", "Incidencias", NUMERO, 1)]
     return Resultado(columnas, filas, graf, kpis)
 
@@ -511,13 +685,25 @@ def asistencia_estado(f: Filtros) -> Resultado:
     etiquetas = [e for _, e, _ in datos]
     valores = [n for _, _, n in datos]
     cuenta = {v: n for v, _, n in datos}
-    graf = [Grafico(DONA, "Solicitudes por estado", etiquetas=etiquetas, series=[serie("n", valores)])]
+    graf = [Grafico(DONA, "Solicitudes por estado", etiquetas=etiquetas, series=[serie("n", valores)],
+                    subtitulo="Cómo cerró el ciclo de atención en el rango.")]
     etq_t, val_t = _serie_tiempo(qs, "creado_en", f.agrupar or "mes")
-    graf.append(Grafico(LINEAS, "Solicitudes en el tiempo", etiquetas=etq_t, series=[serie("Solicitudes", val_t)], ancho=2))
+    graf.append(Grafico(AREA, "Solicitudes en el tiempo", etiquetas=etq_t,
+                        series=[serie("Solicitudes", val_t)], ancho=2,
+                        subtitulo="Carga de soporte a lo largo del periodo."))
+    total_sol = sum(valores)
+    resueltas = cuenta.get("resuelta", 0)
+    abiertas = cuenta.get("pendiente", 0) + cuenta.get("en_curso", 0)
+    tasa_res = round(100 * resueltas / total_sol, 1) if total_sol else 0.0
     kpis = [
-        KPI("Total de solicitudes", str(sum(valores)), "info"),
-        KPI("Pendientes", str(cuenta.get("pendiente", 0)), "aviso"),
-        KPI("Resueltas", str(cuenta.get("resuelta", 0)), "exito"),
+        KPI("Total de solicitudes", str(total_sol), "info", icono="soporte"),
+        KPI("Tasa de resolución", f"{tasa_res:g}", tono_umbral(tasa_res, 85, 65), unidad="%",
+            icono="check", progreso=tasa_res, detalle=f"{resueltas} resueltas de {total_sol}"),
+        KPI("Abiertas", str(abiertas), "aviso" if abiertas else "exito", icono="reloj",
+            detalle="Pendientes o en camino" if abiertas else "Todas cerradas",
+            insignia="Atención" if abiertas else "Al día"),
+        KPI("Canceladas", str(cuenta.get("cancelada", 0)), "neutro", icono="incidencias",
+            detalle="Se cerraron sin atender"),
     ]
     columnas = [Columna("estado", "Estado", TEXTO, 2), Columna("n", "Cantidad", NUMERO, 1)]
     filas = [[e, n] for e, n in zip(etiquetas, valores, strict=True)]
@@ -531,8 +717,20 @@ def asistencia_categoria(f: Filtros) -> Resultado:
     datos = _por_choices(qs, "categoria", CategoriaAsistencia.choices)
     etiquetas = [e for _, e, _ in datos]
     valores = [n for _, _, n in datos]
-    graf = [Grafico(BARRAS, "Solicitudes por categoría", etiquetas=etiquetas, series=[serie("Solicitudes", valores)], ancho=2)]
-    kpis = [KPI("Total de solicitudes", str(sum(valores)), "info")]
+    graf = [Grafico(BARRAS_H, "Solicitudes por categoría", etiquetas=etiquetas,
+                    series=[serie("Solicitudes", valores)], ancho=2,
+                    subtitulo="Qué falla más seguido: orienta dónde invertir en prevención.")]
+    total_cat = sum(valores)
+    top = etiquetas[valores.index(max(valores))] if valores and max(valores) else "—"
+    kpis = [
+        KPI("Total de solicitudes", str(total_cat), "info", icono="soporte"),
+        KPI("Categoría más frecuente", top, "aviso", icono="etiqueta",
+            detalle=f"{max(valores)} solicitudes" if valores else ""),
+        KPI("Peso de la principal", f"{round(100 * max(valores) / total_cat)}" if total_cat else "0",
+            "marca", unidad="%", icono="ocupacion",
+            progreso=round(100 * max(valores) / total_cat) if total_cat else 0,
+            detalle="Del total de solicitudes del rango"),
+    ]
     columnas = [Columna("cat", "Categoría", TEXTO, 2), Columna("n", "Cantidad", NUMERO, 1)]
     filas = [[e, n] for e, n in zip(etiquetas, valores, strict=True)]
     return Resultado(columnas, filas, graf, kpis)
@@ -553,10 +751,16 @@ def asistencia_auxiliar(f: Filtros) -> Resultado:
         etiquetas.append(nombre)
         valores.append(r["n"])
         filas.append([nombre, r["n"]])
-    graf = [Grafico(BARRAS, "Solicitudes atendidas por auxiliar",
-                    etiquetas=etiquetas[:12], series=[serie("Atendidas", valores[:12])], ancho=2)]
-    kpis = [KPI("Auxiliares que atendieron", str(len(filas)), "info"),
-            KPI("Solicitudes atendidas", str(sum(valores)), "marca")]
+    graf = [Grafico(BARRAS_H, "Solicitudes atendidas por auxiliar",
+                    etiquetas=etiquetas[:12], series=[serie("Atendidas", valores[:12])], ancho=2,
+                    subtitulo="Reparto de la carga de soporte entre el equipo.")]
+    kpis = [
+        KPI("Auxiliares que atendieron", str(len(filas)), "info", icono="persona"),
+        KPI("Solicitudes atendidas", str(sum(valores)), "marca", icono="soporte",
+            detalle=f"Promedio {round(sum(valores) / len(filas), 1)} por auxiliar" if filas else ""),
+        KPI("Más solicitudes atendidas", etiquetas[0] if etiquetas else "—", "exito", icono="check",
+            detalle=f"{valores[0]} atendidas" if valores else ""),
+    ]
     columnas = [Columna("aux", "Auxiliar", TEXTO, 3), Columna("n", "Atendidas", NUMERO, 1)]
     return Resultado(columnas, filas, graf, kpis)
 
@@ -575,9 +779,13 @@ def asistencia_tiempos(f: Filtros) -> Resultado:
     resp_min = _minutos(ag["resp"])
     resol_min = _minutos(ag["resol"])
     kpis = [
-        KPI("Respuesta promedio", _dur(resp_min), "marca"),
-        KPI("Resolución promedio", _dur(resol_min), "info"),
-        KPI("Respuesta máxima", _dur(_minutos(ag["resp_max"])), "aviso"),
+        KPI("Respuesta promedio", _dur(resp_min), tono_umbral(resp_min, 15, 30, invertido=True),
+            icono="reloj", detalle="Desde que se crea hasta que alguien la toma",
+            insignia="Rápido" if resp_min and resp_min <= 15 else ("Lento" if resp_min > 30 else "Normal")),
+        KPI("Resolución promedio", _dur(resol_min), "info", icono="check",
+            detalle="Desde que se toma hasta que se cierra"),
+        KPI("Respuesta máxima", _dur(_minutos(ag["resp_max"])), "aviso", icono="incidencias",
+            detalle="El peor caso del rango"),
     ]
     # Tabla por laboratorio.
     filas = []
@@ -593,8 +801,10 @@ def asistencia_tiempos(f: Filtros) -> Resultado:
         filas.append([nombre, r["n"], _dur(_minutos(r["resp"])), _dur(_minutos(r["resol"]))])
         etiquetas.append(nombre)
         valores.append(_minutos(r["resp"]))
-    graf = [Grafico(BARRAS, "Respuesta promedio por laboratorio (min)",
-                    etiquetas=etiquetas[:12], series=[serie("Minutos", valores[:12])], ancho=2)]
+    graf = [Grafico(BARRAS_H, "Respuesta promedio por laboratorio",
+                    etiquetas=etiquetas[:12], series=[serie("Minutos", valores[:12])], ancho=2,
+                    formato=F_MINUTOS,
+                    subtitulo="Dónde tarda más en llegar el apoyo.")]
     columnas = [
         Columna("lab", "Laboratorio", TEXTO, 2),
         Columna("n", "Solicitudes", NUMERO, 1),
@@ -637,13 +847,22 @@ def marcaciones_puntualidad(f: Filtros) -> Resultado:
             nombre, r["total"], r["retrasos"],
             f"{round(r['prom'] or 0)} min", f"{r['maximo'] or 0} min",
         ])
-    graf = [Grafico(BARRAS, "Retrasos por auxiliar",
-                    etiquetas=etiquetas[:12], series=[serie("Retrasos", valores[:12])], ancho=2)]
+    graf = [Grafico(BARRAS_H, "Retrasos por auxiliar",
+                    etiquetas=etiquetas[:12], series=[serie("Retrasos", valores[:12])], ancho=2,
+                    subtitulo="Cantidad de marcaciones fuera de hora por cada auxiliar.")]
     tasa = round(100 * tot_retraso / tot_marc) if tot_marc else 0
+    puntualidad = 100 - tasa
     kpis = [
-        KPI("Marcaciones", str(tot_marc), "info"),
-        KPI("Con retraso", str(tot_retraso), "aviso"),
-        KPI("Tasa de retraso", f"{tasa}%", "peligro" if tasa > 20 else "marca"),
+        KPI("Marcaciones", str(tot_marc), "info", icono="puntualidad",
+            detalle=f"De {len(filas)} auxiliares" if filas else "Sin marcaciones en el rango"),
+        KPI("Puntualidad", str(puntualidad), tono_umbral(puntualidad, 90, 75), unidad="%",
+            icono="check", progreso=puntualidad, detalle=f"{tot_marc - tot_retraso} a tiempo de {tot_marc}",
+            insignia="Buena" if puntualidad >= 90 else ("Regular" if puntualidad >= 75 else "Baja")),
+        KPI("Con retraso", str(tot_retraso), "aviso" if tot_retraso else "exito", icono="reloj",
+            detalle="Marcaron después de su hora" if tot_retraso else "Nadie llegó tarde"),
+        KPI("Más retrasos", etiquetas[0] if etiquetas and valores and valores[0] else "—",
+            "peligro" if valores and valores[0] else "exito", icono="incidencias",
+            detalle=f"{valores[0]} retrasos" if valores and valores[0] else "Sin casos"),
     ]
     columnas = [
         Columna("aux", "Auxiliar", TEXTO, 2.4),
@@ -668,17 +887,26 @@ def tareas_estado(f: Filtros) -> Resultado:
     etiquetas = [e for _, e, _ in datos]
     valores = [n for _, _, n in datos]
     cuenta = {v: n for v, _, n in datos}
-    graf = [Grafico(DONA, "Tareas por estado", etiquetas=etiquetas, series=[serie("n", valores)])]
+    graf = [Grafico(DONA, "Tareas por estado", etiquetas=etiquetas, series=[serie("n", valores)],
+                    subtitulo="Situación del pizarrón de tareas.")]
     prio = _por_choices(qs, "prioridad", Prioridad.choices)
-    graf.append(Grafico(BARRAS, "Tareas por prioridad", etiquetas=[e for _, e, _ in prio],
-                        series=[serie("Tareas", [n for _, _, n in prio])]))
+    graf.append(Grafico(BARRAS_H, "Tareas por prioridad", etiquetas=[e for _, e, _ in prio],
+                        series=[serie("Tareas", [n for _, _, n in prio])],
+                        subtitulo="Cuánto de la carga es realmente urgente."))
     hoy = timezone.localdate()
     vencidas = qs.exclude(estado=EstadoTarea.HECHA).filter(fecha_limite__lt=hoy).count()
+    total_t = sum(valores)
+    hechas = cuenta.get("hecha", 0)
+    avance = round(100 * hechas / total_t, 1) if total_t else 0.0
     kpis = [
-        KPI("Total de tareas", str(sum(valores)), "info"),
-        KPI("Pendientes", str(cuenta.get("pendiente", 0)), "aviso"),
-        KPI("Hechas", str(cuenta.get("hecha", 0)), "exito"),
-        KPI("Vencidas", str(vencidas), "peligro" if vencidas else "exito"),
+        KPI("Total de tareas", str(total_t), "info", icono="tareas"),
+        KPI("Avance", f"{avance:g}", tono_umbral(avance, 70, 40), unidad="%", icono="check",
+            progreso=avance, detalle=f"{hechas} hechas de {total_t}"),
+        KPI("Sin terminar", str(cuenta.get("pendiente", 0) + cuenta.get("en_progreso", 0)),
+            "aviso", icono="reloj", detalle="Pendientes o en progreso"),
+        KPI("Vencidas", str(vencidas), "peligro" if vencidas else "exito", icono="incidencias",
+            detalle="Pasó la fecha límite" if vencidas else "Ninguna atrasada",
+            insignia="Atención" if vencidas else "Al día"),
     ]
     columnas = [Columna("estado", "Estado", TEXTO, 2), Columna("n", "Cantidad", NUMERO, 1)]
     filas = [[e, n] for e, n in zip(etiquetas, valores, strict=True)]
@@ -705,9 +933,24 @@ def tareas_responsable(f: Filtros) -> Resultado:
         etiquetas.append(nombre)
         valores.append(r["total"])
         filas.append([nombre, r["total"], r["pendientes"]])
-    graf = [Grafico(BARRAS, "Tareas por responsable",
-                    etiquetas=etiquetas[:12], series=[serie("Tareas", valores[:12])], ancho=2)]
-    kpis = [KPI("Responsables", str(len(filas)), "info")]
+    pendientes_tot = sum(fila[2] for fila in filas)
+    graf = [Grafico(BARRAS_H, "Tareas por responsable",
+                    etiquetas=etiquetas[:12], series=[serie("Tareas", valores[:12])], ancho=2,
+                    subtitulo="Reparto de la carga de trabajo entre el equipo.")]
+    if filas:
+        graf.append(Grafico(BARRAS_H, "Tareas sin terminar por responsable",
+                            etiquetas=[fila[0] for fila in filas[:12]],
+                            series=[serie("Sin terminar", [fila[2] for fila in filas[:12]], "#F89000")],
+                            ancho=2, subtitulo="Lo que queda abierto en el pizarrón de cada uno."))
+    kpis = [
+        KPI("Responsables", str(len(filas)), "info", icono="persona"),
+        KPI("Tareas asignadas", str(sum(valores)), "marca", icono="tareas",
+            detalle=f"Promedio {round(sum(valores) / len(filas), 1)} por persona" if filas else ""),
+        KPI("Sin terminar", str(pendientes_tot), "aviso" if pendientes_tot else "exito", icono="reloj",
+            detalle="Suma de lo abierto en todo el equipo"),
+        KPI("Mayor carga", etiquetas[0] if etiquetas else "—", "info", icono="ocupacion",
+            detalle=f"{valores[0]} tareas" if valores else ""),
+    ]
     columnas = [Columna("resp", "Responsable", TEXTO, 3), Columna("tot", "Total", NUMERO, 1),
                 Columna("pend", "Sin terminar", NUMERO, 1)]
     return Resultado(columnas, filas, graf, kpis)
@@ -732,7 +975,35 @@ def tareas_vencidas(f: Filtros) -> Resultado:
         ]
         for t in qs
     ]
-    kpis = [KPI("Tareas vencidas", str(len(filas)), "peligro" if filas else "exito")]
+    # Gráficos: dónde y hace cuánto.
+    por_lab: dict[str, int] = {}
+    for fila in filas:
+        por_lab[fila[1]] = por_lab.get(fila[1], 0) + 1
+    orden_lab = sorted(por_lab.items(), key=lambda x: -x[1])[:12]
+    atrasos = [fila[5] for fila in filas]
+    tramos = ["1 a 7 días", "8 a 30 días", "Más de 30 días"]
+    conteo_tramos = [0, 0, 0]
+    for d in atrasos:
+        conteo_tramos[0 if d <= 7 else (1 if d <= 30 else 2)] += 1
+    graf = []
+    if orden_lab:
+        graf.append(Grafico(BARRAS_H, "Tareas vencidas por laboratorio",
+                            etiquetas=[n for n, _ in orden_lab],
+                            series=[serie("Vencidas", [v for _, v in orden_lab], "#E3001B")],
+                            ancho=2, subtitulo="Dónde se acumula el atraso."))
+        graf.append(Grafico(DONA, "Antigüedad del atraso",
+                            etiquetas=tramos, series=[serie("n", conteo_tramos)],
+                            subtitulo="Cuánto tiempo llevan vencidas."))
+    promedio = round(sum(atrasos) / len(atrasos)) if atrasos else 0
+    kpis = [
+        KPI("Tareas vencidas", str(len(filas)), "peligro" if filas else "exito", icono="incidencias",
+            detalle=f"En {len(por_lab)} laboratorios" if filas else "Ninguna tarea atrasada"),
+        KPI("Atraso promedio", str(promedio), "aviso" if promedio else "exito", unidad="días",
+            icono="reloj", detalle=f"El peor lleva {max(atrasos)} días" if atrasos else ""),
+        KPI("Más de 30 días", str(conteo_tramos[2]),
+            "peligro" if conteo_tramos[2] else "exito", icono="historial",
+            detalle="Atrasos que ya son crónicos" if conteo_tramos[2] else "Sin atrasos crónicos"),
+    ]
     columnas = [
         Columna("titulo", "Tarea", TEXTO, 2.6),
         Columna("lab", "Laboratorio", TEXTO, 1.6),
@@ -741,7 +1012,7 @@ def tareas_vencidas(f: Filtros) -> Resultado:
         Columna("limite", "Fecha límite", FECHA, 1),
         Columna("dias", "Días de atraso", NUMERO, 1),
     ]
-    return Resultado(columnas, filas, [], kpis)
+    return Resultado(columnas, filas, graf, kpis)
 
 
 # ════════════════════════════════════════════════════════
@@ -760,12 +1031,17 @@ def objetos_estado(f: Filtros) -> Resultado:
     total = sum(valores)
     entregados = cuenta.get("entregado", 0)
     tasa = round(100 * entregados / total) if total else 0
-    graf = [Grafico(DONA, "Objetos por estado", etiquetas=etiquetas, series=[serie("n", valores)])]
+    graf = [Grafico(DONA, "Objetos por estado", etiquetas=etiquetas, series=[serie("n", valores)],
+                    subtitulo="Qué pasó con los objetos encontrados en el rango.")]
+    en_custodia = cuenta.get("en_custodia", 0)
     kpis = [
-        KPI("Objetos registrados", str(total), "info"),
-        KPI("En custodia", str(cuenta.get("en_custodia", 0)), "aviso"),
-        KPI("Entregados", str(entregados), "exito"),
-        KPI("Tasa de entrega", f"{tasa}%", "marca"),
+        KPI("Objetos registrados", str(total), "info", icono="objetos"),
+        KPI("Tasa de entrega", str(tasa), tono_umbral(tasa, 70, 40), unidad="%", icono="check",
+            progreso=tasa, detalle=f"{entregados} devueltos a su dueño de {total}"),
+        KPI("En custodia", str(en_custodia), "aviso" if en_custodia else "exito", icono="buscar",
+            detalle="Esperando que los reclamen" if en_custodia else "Nada en custodia"),
+        KPI("Anulados", str(cuenta.get("anulado", 0)), "neutro", icono="incidencias",
+            detalle="Descartados del registro"),
     ]
     columnas = [Columna("estado", "Estado", TEXTO, 2), Columna("n", "Cantidad", NUMERO, 1)]
     filas = [[e, n] for e, n in zip(etiquetas, valores, strict=True)]
@@ -777,8 +1053,19 @@ def objetos_estado(f: Filtros) -> Resultado:
 def objetos_tiempo(f: Filtros) -> Resultado:
     qs = f.entre(ObjetoPerdido.objects.all(), "fecha_hallazgo")
     etiquetas, valores = _serie_tiempo(qs, "fecha_hallazgo", f.agrupar or "mes")
-    graf = [Grafico(LINEAS, "Objetos registrados", etiquetas=etiquetas, series=[serie("Registrados", valores)], ancho=2)]
-    kpis = [KPI("Total registrados", str(sum(valores)), "info")]
+    graf = [Grafico(AREA, "Objetos registrados", etiquetas=etiquetas,
+                    series=[serie("Registrados", valores)], ancho=2,
+                    subtitulo="Ritmo de hallazgos a lo largo del periodo.")]
+    total_obj = sum(valores)
+    pico = max(valores) if valores else 0
+    kpis = [
+        KPI("Total registrados", str(total_obj), "info", icono="objetos",
+            detalle=f"En {len(valores)} periodos" if valores else "Sin registros en el rango"),
+        KPI("Periodo con más hallazgos", etiquetas[valores.index(pico)] if pico else "—",
+            "marca", icono="calendario", detalle=f"{pico} objetos" if pico else ""),
+        KPI("Promedio por periodo", f"{round(total_obj / len(valores), 1):g}" if valores else "0",
+            "info", icono="ocupacion"),
+    ]
     columnas = [Columna("periodo", "Periodo", TEXTO, 2), Columna("n", "Registrados", NUMERO, 1)]
     filas = [[e, n] for e, n in zip(etiquetas, valores, strict=True)]
     return Resultado(columnas, filas, graf, kpis)
@@ -805,11 +1092,28 @@ def usuarios_rol(f: Filtros) -> Resultado:
         etiquetas.append(etiqueta)
         valores.append(r["total"])
         filas.append([etiqueta, r["total"], r["activos"], r["total"] - r["activos"]])
-    graf = [Grafico(BARRAS, "Usuarios por rol", etiquetas=etiquetas, series=[serie("Usuarios", valores)], ancho=2)]
     total = sum(valores)
     activos = sum(r["activos"] for r in por_rol.values())
-    kpis = [KPI("Usuarios", str(total), "info"), KPI("Activos", str(activos), "exito"),
-            KPI("Inactivos", str(total - activos), "neutro")]
+    graf = [Grafico(BARRAS_H, "Usuarios por rol", etiquetas=etiquetas,
+                    series=[serie("Usuarios", valores)], ancho=2,
+                    subtitulo="Cómo se reparte el padrón de usuarios del sistema.")]
+    graf.append(Grafico(BARRAS_APILADAS, "Activos e inactivos por rol", etiquetas=etiquetas,
+                        series=[
+                            serie("Activos", [fila[2] for fila in filas], "#22A34A"),
+                            serie("Inactivos", [fila[3] for fila in filas], "#7F8C8D"),
+                        ], ancho=2,
+                        subtitulo="Cuentas habilitadas frente a cuentas dadas de baja."))
+    tasa_act = round(100 * activos / total, 1) if total else 0.0
+    kpis = [
+        KPI("Usuarios", str(total), "info", icono="personas",
+            detalle=f"En {len([v for v in valores if v])} roles distintos"),
+        KPI("Cuentas activas", f"{tasa_act:g}", tono_umbral(tasa_act, 85, 60), unidad="%",
+            icono="check", progreso=tasa_act, detalle=f"{activos} de {total} cuentas"),
+        KPI("Inactivos", str(total - activos), "neutro", icono="incidencias",
+            detalle="Cuentas deshabilitadas"),
+        KPI("Rol más numeroso", etiquetas[valores.index(max(valores))] if total else "—",
+            "marca", icono="personas", detalle=f"{max(valores)} usuarios" if total else ""),
+    ]
     columnas = [Columna("rol", "Rol", TEXTO, 2), Columna("tot", "Total", NUMERO, 1),
                 Columna("act", "Activos", NUMERO, 1), Columna("inact", "Inactivos", NUMERO, 1)]
     return Resultado(columnas, filas, graf, kpis)
@@ -823,10 +1127,22 @@ def notificaciones_tipo(f: Filtros) -> Resultado:
     datos = [d for d in datos if d[2] > 0]
     etiquetas = [e for _, e, _ in datos]
     valores = [n for _, _, n in datos]
-    graf = [Grafico(BARRAS, "Notificaciones por tipo", etiquetas=etiquetas, series=[serie("n", valores)], ancho=2)]
+    graf = [Grafico(BARRAS_H, "Notificaciones por tipo", etiquetas=etiquetas,
+                    series=[serie("Notificaciones", valores)], ancho=2,
+                    subtitulo="Qué genera más avisos en el sistema.")]
     etq_t, val_t = _serie_tiempo(qs, "creado_en", f.agrupar or "mes")
-    graf.append(Grafico(LINEAS, "Notificaciones en el tiempo", etiquetas=etq_t, series=[serie("Enviadas", val_t)], ancho=2))
-    kpis = [KPI("Notificaciones", str(sum(valores)), "info")]
+    graf.append(Grafico(AREA, "Notificaciones en el tiempo", etiquetas=etq_t,
+                        series=[serie("Enviadas", val_t)], ancho=2,
+                        subtitulo="Volumen de envíos a lo largo del periodo."))
+    total_not = sum(valores)
+    kpis = [
+        KPI("Notificaciones", str(total_not), "info", icono="notificaciones",
+            detalle=f"De {len(etiquetas)} tipos distintos" if etiquetas else "Sin envíos en el rango"),
+        KPI("Tipo más frecuente", etiquetas[valores.index(max(valores))] if valores else "—",
+            "marca", icono="etiqueta", detalle=f"{max(valores)} envíos" if valores else ""),
+        KPI("Promedio por periodo", f"{round(total_not / len(val_t), 1):g}" if val_t else "0",
+            "info", icono="ocupacion", detalle="Según la agrupación elegida"),
+    ]
     columnas = [Columna("tipo", "Tipo", TEXTO, 2), Columna("n", "Cantidad", NUMERO, 1)]
     filas = [[e, n] for e, n in zip(etiquetas, valores, strict=True)]
     return Resultado(columnas, filas, graf, kpis)
@@ -846,15 +1162,38 @@ def respaldos_historial(f: Filtros) -> Resultado:
             _tamano(r.tamano_bytes),
             dict(Respaldo._meta.get_field("origen").choices or []).get(r.origen, r.origen),
         ])
-    kpis = [KPI("Respaldos", str(len(filas)), "info"),
-            KPI("Espacio total", _tamano(total_bytes), "marca")]
+    # Gráficos: ritmo de respaldos y de dónde salieron.
+    por_dia: dict[str, int] = {}
+    por_origen: dict[str, int] = {}
+    for fila in filas:
+        dia = fila[0][:10]
+        por_dia[dia] = por_dia.get(dia, 0) + 1
+        por_origen[fila[3]] = por_origen.get(fila[3], 0) + 1
+    dias_orden = sorted(por_dia)[-30:]
+    graf = []
+    if dias_orden:
+        graf.append(Grafico(AREA, "Respaldos por día", etiquetas=dias_orden,
+                            series=[serie("Respaldos", [por_dia[d] for d in dias_orden])], ancho=2,
+                            subtitulo="Un hueco en la curva es un día sin respaldo."))
+        graf.append(Grafico(DONA, "Respaldos por origen", etiquetas=list(por_origen),
+                            series=[serie("n", list(por_origen.values()))],
+                            subtitulo="Automáticos frente a los lanzados a mano."))
+    promedio_bytes = round(total_bytes / len(filas)) if filas else 0
+    kpis = [
+        KPI("Respaldos", str(len(filas)), "info" if filas else "peligro", icono="respaldos",
+            detalle=f"El último: {filas[0][0]}" if filas else "Sin respaldos en el rango"),
+        KPI("Espacio total", _tamano(total_bytes), "marca", icono="inventario",
+            detalle=f"Promedio {_tamano(promedio_bytes)} por respaldo" if filas else ""),
+        KPI("Días con respaldo", str(len(por_dia)), "exito" if por_dia else "peligro",
+            icono="calendario", detalle="Días distintos cubiertos en el rango"),
+    ]
     columnas = [
         Columna("fecha", "Fecha", FECHA, 1.4),
         Columna("archivo", "Archivo", TEXTO, 2.4),
         Columna("tam", "Tamaño", TEXTO, 1),
         Columna("origen", "Origen", TEXTO, 1),
     ]
-    return Resultado(columnas, filas, [], kpis)
+    return Resultado(columnas, filas, graf, kpis)
 
 
 def _tamano(n: int | None) -> str:

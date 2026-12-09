@@ -86,6 +86,12 @@ export function SesionProvider({ children }: { children: ReactNode }) {
       setUsuario(null);
       setEstado("anonimo");
       queryClient.clear();
+      // La conversación del asistente vive solo durante la sesión.
+      try {
+        sessionStorage.removeItem("labficct.asistente");
+      } catch {
+        /* sin almacenamiento disponible */
+      }
     }
   }, [queryClient]);
 

@@ -18,7 +18,7 @@ from rest_framework.views import APIView
 from apps.core.errores import ErrorNegocio
 from apps.core.permissions import TienePermiso
 
-from . import dashboard, pivote
+from . import dashboard, pivote, tablero
 from .catalogo import catalogo, obtener
 from .consulta import Filtros, parsear
 from .exportacion import exportar
@@ -75,6 +75,46 @@ class DashboardView(APIView):
     @extend_schema(responses=None)
     def get(self, request):
         return Response(serializar(dashboard.resumen()))
+
+
+_FILTROS_TABLERO = ["rango", "laboratorio", "periodo"]
+
+
+class TableroView(APIView):
+    """Tablero ejecutivo: KPI comparados contra el periodo anterior y gráficos."""
+
+    permission_classes = [TienePermiso]
+    permisos = _PERMISO
+
+    @extend_schema(responses=None)
+    def get(self, request):
+        filtros = parsear(request.query_params, _FILTROS_TABLERO)
+        resultado = tablero.resumen(filtros)
+        datos = serializar(resultado)
+        desde, hasta = tablero._rango(filtros)
+        datos["rango"] = {"desde": desde.isoformat(), "hasta": hasta.isoformat()}
+        return Response(datos)
+
+
+class TableroExportarView(APIView):
+    """Descarga el tablero completo como resumen ejecutivo."""
+
+    permission_classes = [TienePermiso]
+    permisos = _PERMISO
+
+    @extend_schema(responses=None)
+    def get(self, request):
+        formato = request.query_params.get("formato", "pdf")
+        filtros = parsear(request.query_params, _FILTROS_TABLERO)
+        resultado = tablero.resumen(filtros)
+        desde, hasta = tablero._rango(filtros)
+        filtros.desde, filtros.hasta = desde, hasta
+        subtitulo = _texto_filtros(filtros, resultado.total)
+        base = f"resumen-ejecutivo-{timezone.localdate():%Y-%m-%d}"
+        contenido, mime, nombre = exportar(
+            base, "Resumen ejecutivo de laboratorios", subtitulo, resultado, formato
+        )
+        return _descarga(contenido, mime, nombre)
 
 
 class ReporteDatosView(APIView):

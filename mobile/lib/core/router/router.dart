@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/asistencia/asistencia_page.dart';
+import '../../features/asistente/asistente_page.dart';
 import '../../features/asistencia/solicitud_detalle_page.dart';
 import '../../features/asistencia/solicitud_nueva_page.dart';
 import '../../features/auth/login_page.dart';
@@ -189,6 +190,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/reserva/nueva', builder: (_, _) => const ReservaNuevaPage()),
       GoRoute(path: '/objeto/nuevo', builder: (_, _) => const ObjetoNuevoPage()),
+      GoRoute(path: '/asistente', builder: (_, _) => const AsistentePage()),
       GoRoute(
         path: '/objeto/:id',
         builder: (_, state) => ObjetoDetallePage(id: int.tryParse(state.pathParameters['id'] ?? '') ?? 0),

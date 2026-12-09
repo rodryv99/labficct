@@ -22,7 +22,7 @@ import { IconoConstructor, IconoReportes } from "../../components/iconos/iconos"
 import { EncabezadoPagina } from "../../components/layout/EncabezadoPagina";
 import { type ReporteMeta, cargarCatalogo } from "./api";
 import { ConstructorPivote } from "./ConstructorPivote";
-import { DashboardReportes } from "./DashboardReportes";
+import { TableroEjecutivo } from "./TableroEjecutivo";
 import { VistaReporte } from "./VistaReporte";
 
 const useEstilos = makeStyles({
@@ -33,13 +33,40 @@ const useEstilos = makeStyles({
     alignItems: "start",
     "@media (max-width: 860px)": { gridTemplateColumns: "1fr" },
   },
+  // El catálogo se queda fijo y se desplaza por su cuenta: la rueda del mouse
+  // encima de él mueve solo la lista, no la página ni el reporte que se está
+  // viendo (`overscrollBehavior: contain` corta el arrastre al llegar al final).
   menu: {
     display: "flex",
     flexDirection: "column",
     gap: "4px",
     position: "sticky",
     top: "16px",
-    "@media (max-width: 860px)": { position: "static" },
+    maxHeight: "calc(100vh - 150px)",
+    overflowY: "auto",
+    overflowX: "hidden",
+    overscrollBehavior: "contain",
+    paddingRight: "8px",
+    // Sin esto los hijos de un contenedor flex se comprimen para caber en el
+    // `maxHeight` en vez de desbordar, y la barra de desplazamiento nunca
+    // llega a aparecer: los botones solo quedan apretados.
+    "& > *": { flexShrink: 0 },
+    scrollbarWidth: "thin",
+    scrollbarColor: `${tokens.colorNeutralStroke1} transparent`,
+    "&::-webkit-scrollbar": { width: "9px" },
+    "&::-webkit-scrollbar-track": { backgroundColor: "transparent" },
+    "&::-webkit-scrollbar-thumb": {
+      backgroundColor: tokens.colorNeutralStroke1,
+      borderRadius: tokens.borderRadiusCircular,
+      border: `2px solid ${tokens.colorNeutralBackground2}`,
+    },
+    "&::-webkit-scrollbar-thumb:hover": { backgroundColor: tokens.colorNeutralForeground4 },
+    "@media (max-width: 860px)": {
+      position: "static",
+      maxHeight: "none",
+      overflowY: "visible",
+      paddingRight: 0,
+    },
   },
   boton: {
     justifyContent: "flex-start",
@@ -86,7 +113,7 @@ export function ReportesPage() {
       <EncabezadoPagina
         seccion="Análisis"
         titulo="Reportes"
-        descripcion="Tablero, reportes e informes del sistema. Exportables a PDF, Excel, CSV y Word."
+        descripcion="Tablero ejecutivo y 29 reportes del sistema. Todo exportable a PDF, Excel, CSV y Word."
       />
 
       {catalogo.isLoading ? (
@@ -104,7 +131,7 @@ export function ReportesPage() {
               className={mergeClasses(estilos.boton, vista === "panel" && estilos.activo)}
               onClick={() => ir("panel")}
             >
-              Panel
+              Tablero ejecutivo
             </Button>
 
             <div className={estilos.separador} />
@@ -153,7 +180,7 @@ export function ReportesPage() {
             ) : vista === "reporte" && metaActual ? (
               <VistaReporte key={metaActual.id} meta={metaActual} opciones={catalogo.data!.filtros} />
             ) : (
-              <DashboardReportes />
+              <TableroEjecutivo opciones={catalogo.data!.filtros} />
             )}
           </main>
         </div>

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Outlet } from "react-router";
 
 import { fondoPlano } from "../../app/tema";
+import { AsistenteFlotante } from "../../features/asistente/AsistenteFlotante";
 import { almacen } from "../../lib/utiles";
 import { BarraSuperior } from "./BarraSuperior";
 import { CambiarPasswordDialogo } from "./CambiarPasswordDialogo";
@@ -112,6 +113,7 @@ export function AppShell() {
       </main>
       <PaletaComandos abierta={paleta} onCerrar={() => setPaleta(false)} />
       <CambiarPasswordDialogo abierto={cambiarPassword} onCerrar={() => setCambiarPassword(false)} />
+      <AsistenteFlotante />
     </div>
   );
 }

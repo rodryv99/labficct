@@ -26,6 +26,7 @@ import {
   CalendarLtr20Regular,
   ChartMultiple20Filled,
   ChartMultiple20Regular,
+  Chat20Filled,
   Chat20Regular,
   Checkmark20Regular,
   CheckmarkCircle20Regular,
@@ -101,6 +102,7 @@ export const IconoLaboratorios = bundleIcon(Desktop20Filled, Desktop20Regular);
 export const IconoElementos = bundleIcon(Cube20Filled, Cube20Regular);
 export const IconoUsuarios = bundleIcon(People20Filled, People20Regular);
 export const IconoAsistencia = bundleIcon(PersonSupport20Filled, PersonSupport20Regular);
+export const IconoAsistente = bundleIcon(Chat20Filled, Chat20Regular);
 export const IconoTareas = bundleIcon(TaskListSquareLtr20Filled, TaskListSquareLtr20Regular);
 export const IconoBitacora = bundleIcon(Notebook20Filled, Notebook20Regular);
 export const IconoRevisiones = bundleIcon(ArrowSync20Filled, ArrowSync20Regular);

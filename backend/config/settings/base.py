@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "apps.tareas",
     "apps.inventario",
     "apps.reportes",
+    "apps.asistente",
 ]
 
 MIDDLEWARE = [
@@ -200,6 +201,7 @@ CORS_ALLOW_HEADERS = [
     "content-type",
     "origin",
     "x-cliente",
+    "x-origen-app",
     "x-csrftoken",
     "x-requested-with",
 ]
@@ -239,6 +241,21 @@ CELERY_BEAT_SCHEDULE = {
         else {}
     ),
 }
+
+# ── Asistente virtual (chatbot con LLM) ─────────────────
+# Proveedor gratuito del modelo de lenguaje. Por defecto "groq" (rápido):
+#   - groq   → API key gratis en https://console.groq.com/keys  (variable GROQ_API_KEY)
+#   - gemini → API key gratis en https://aistudio.google.com/apikey (variable GEMINI_API_KEY)
+# Si no hay key para el proveedor elegido, el asistente avisa y no rompe nada.
+ASISTENTE_HABILITADO = env.bool("ASISTENTE_HABILITADO", default=True)
+ASISTENTE_PROVEEDOR = env("ASISTENTE_PROVEEDOR", default="groq")
+GROQ_API_KEY = env("GROQ_API_KEY", default="")
+GEMINI_API_KEY = env("GEMINI_API_KEY", default="")
+# Vacío = usa el modelo por defecto del proveedor (ver services.MODELOS_POR_DEFECTO).
+ASISTENTE_MODELO = env("ASISTENTE_MODELO", default="")
+ASISTENTE_MAX_HISTORIAL = env.int("ASISTENTE_MAX_HISTORIAL", default=12)
+ASISTENTE_TIMEOUT = env.int("ASISTENTE_TIMEOUT", default=18)  # segundos por intento
+ASISTENTE_INTENTOS = env.int("ASISTENTE_INTENTOS", default=3)  # reintenta si está saturado
 
 # ── Términos y condiciones ──────────────────────────────
 # Versión vigente de los términos. Al cambiarla (p. ej. "2"), todos los usuarios

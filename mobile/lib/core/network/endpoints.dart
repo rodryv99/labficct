@@ -144,4 +144,7 @@ abstract final class Endpoints {
   static const generarRespaldo = '/respaldos/generar/';
   static String respaldo(int id) => '/respaldos/$id/';
   static String descargarRespaldo(int id) => '/respaldos/$id/descargar/';
+
+  // Asistente virtual (chatbot)
+  static const asistenteConsultar = '/asistente/consultar/';
 }

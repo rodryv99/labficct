@@ -39,6 +39,17 @@ class Repositorio {
     return Usuario.fromJson(r.data!);
   }
 
+  /// Envía una consulta al asistente virtual y devuelve su respuesta.
+  /// [historial] es una lista de {'rol': 'usuario'|'asistente', 'texto': ...}.
+  Future<String> consultarAsistente(String mensaje, List<Map<String, String>> historial) async {
+    final r = await _dio.post<Map<String, dynamic>>(
+      Endpoints.asistenteConsultar,
+      data: {'mensaje': mensaje, 'historial': historial},
+      options: Options(receiveTimeout: const Duration(seconds: 70)),
+    );
+    return (r.data?['respuesta'] as String?)?.trim() ?? '';
+  }
+
   Future<void> logout(String? refresh) async {
     await _dio.post<void>(Endpoints.logout, data: {'refresh': refresh});
   }

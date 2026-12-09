@@ -82,6 +82,14 @@ class LaboratorioViewSet(AuditoriaMixin, viewsets.ModelViewSet):
         return LaboratorioSerializer
 
     def get_queryset(self):
+        # La distribución arma su propia consulta en `services.distribucion`
+        # (elementos + tipo). Si aquí se devuelve el queryset completo, cada
+        # GET paga además el COUNT y los dos prefetch que después no usa: 4
+        # viajes a la base en lugar de 2. En local no se nota (la base está en
+        # el mismo Docker), pero contra Neon cada viaje cuesta ~100-200 ms.
+        if self.action == "distribucion":
+            return Laboratorio.objects.all()
+
         elementos = ElementoLaboratorio.objects.only("id", "laboratorio_id", "fila", "columna", "tipo_id")
         qs = Laboratorio.objects.annotate(total_elementos=Count("elementos", distinct=True)).prefetch_related(
             Prefetch("elementos", queryset=elementos), "software"

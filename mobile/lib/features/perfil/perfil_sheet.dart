@@ -84,6 +84,13 @@ class _HojaPerfil extends ConsumerWidget {
             child: Align(alignment: Alignment.centerLeft, child: Etiqueta(usuario.rolNombre, tono: Tono.marca)),
           ),
           const Divider(),
+          if (usuario.puede('asistente.usar'))
+            ListTile(
+              leading: const Icon(Icons.smart_toy_outlined),
+              title: const Text('Asistente'),
+              subtitle: const Text('Pregunta en lenguaje natural sobre los laboratorios'),
+              onTap: () => _abrir(context, '/asistente'),
+            ),
           // Solo los auxiliares marcan asistencia (el Superadmin tiene el permiso, pero no marca).
           if (usuario.rol == 'auxiliar' && usuario.puede('marcaciones.marcar'))
             ListTile(

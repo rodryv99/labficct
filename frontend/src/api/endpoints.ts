@@ -166,11 +166,17 @@ export const ENDPOINTS = {
   reportes: {
     catalogo: "/reportes/",
     dashboard: "/reportes/dashboard/",
+    tablero: "/reportes/tablero/",
+    tableroExportar: "/reportes/tablero/exportar/",
     datos: (id: Id) => `/reportes/${id}/`,
     exportar: (id: Id) => `/reportes/${id}/exportar/`,
     pivoteMeta: "/reportes/pivote/meta/",
     pivote: "/reportes/pivote/",
     pivoteExportar: "/reportes/pivote/exportar/",
+  },
+  asistente: {
+    estado: "/asistente/estado/",
+    consultar: "/asistente/consultar/",
   },
 } as const;
 

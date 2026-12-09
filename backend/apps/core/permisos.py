@@ -38,6 +38,8 @@ MATRIZ: dict[str, set[str]] = {
     "reservas.aprobar": {ADMIN},  # reservas que chocan: se aprueban con prioridad sobre las clases
     # 6. Pizarra de actividades
     "pizarra.ver": {ADMIN, AUXILIAR},
+    # 6b. Asistente virtual (chatbot) para los auxiliares (RF15)
+    "asistente.usar": {ADMIN, AUXILIAR},
     # 7. Objetos perdidos
     "objetos.ver": {ADMIN, AUXILIAR},
     "objetos.registrar": {ADMIN, AUXILIAR},

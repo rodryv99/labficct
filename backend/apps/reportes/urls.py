@@ -14,11 +14,15 @@ from .views import (
     PivoteMetaView,
     ReporteDatosView,
     ReporteExportarView,
+    TableroExportarView,
+    TableroView,
 )
 
 urlpatterns = [
     path("reportes/", CatalogoView.as_view(), name="reportes-catalogo"),
     path("reportes/dashboard/", DashboardView.as_view(), name="reportes-dashboard"),
+    path("reportes/tablero/", TableroView.as_view(), name="reportes-tablero"),
+    path("reportes/tablero/exportar/", TableroExportarView.as_view(), name="reportes-tablero-exportar"),
     path("reportes/pivote/meta/", PivoteMetaView.as_view(), name="reportes-pivote-meta"),
     path("reportes/pivote/", PivoteDatosView.as_view(), name="reportes-pivote"),
     path("reportes/pivote/exportar/", PivoteExportarView.as_view(), name="reportes-pivote-exportar"),

@@ -23,6 +23,7 @@ urlpatterns = [
     path("", include("apps.tareas.urls")),
     path("", include("apps.inventario.urls")),
     path("", include("apps.reportes.urls")),
+    path("", include("apps.asistente.urls")),
 ]
 
 # El esquema OpenAPI y Swagger solo se publican en desarrollo.

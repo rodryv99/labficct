@@ -38,4 +38,6 @@ Thumbs.db
 
 
 /secrets
-/para contexto
+/para contextobackup_local.sql
+backend/backups/
+backend/_prueba_*.py
